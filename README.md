@@ -3,8 +3,8 @@
 A phone page for rating the song playing in YouTube Music.
 
 - You play music in YouTube Music as normal.
-- Pano Scrobbler (Android) sends what's playing to Last.fm.
-- This page asks Last.fm what's playing every 15 seconds.
+- Pano Scrobbler (Android) sends what's playing to ListenBrainz.
+- This page asks ListenBrainz what's playing every 15 seconds (public API, no key).
 - You score the song 1–5, say if it fits the playlist, and add reasons or a note.
 - Ratings save to a private GitHub gist (`ratings.json`) and a copy stays on the phone.
 
@@ -16,13 +16,13 @@ A phone page for rating the song playing in YouTube Music.
 
 ## Setup on the phone
 
-1. Last.fm account, plus an API key from last.fm/api/account/create.
-2. Pano Scrobbler: sign in to Last.fm, limit it to YouTube Music, exclude it from battery saving.
+1. Free ListenBrainz account at listenbrainz.org.
+2. Pano Scrobbler: sign in to ListenBrainz, limit it to YouTube Music, exclude it from battery saving.
 3. GitHub fine-grained token with only "Gists: read and write".
 4. Google Cloud (one-off): new project, enable "YouTube Data API v3", OAuth consent screen
    (External, Testing, add yourself as a test user), then an OAuth client ID of type Web application
    with the site's address (e.g. `https://<you>.github.io`) as an authorised JavaScript origin.
-5. Open the page, then Setup: enter the Last.fm username and key, the Google client ID and the token.
+5. Open the page, then Setup: enter the ListenBrainz username, the Google client ID and the token.
    Leave Gist ID blank to create one. Tap Connect YouTube.
 
 ## Rating record

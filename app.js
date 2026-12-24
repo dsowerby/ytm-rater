@@ -17,7 +17,7 @@ let data = store.get('data', { version: 1, ratings: [], playlists: [] }); // pla
 let lists = store.get('lists', []);     // your YouTube playlists, read live (this is only a cache)
 let listsAt = store.get('listsAt', 0);
 let ctx = store.get('ctx', NONE);       // playlist you said you are listening to
-let recent = [];                        // from Last.fm
+let recent = [];                        // from ListenBrainz
 let cur = null;                         // track being rated
 let form = blank();
 let dirty = store.get('dirty', false);
@@ -43,26 +43,31 @@ function findIn(track) {
 }
 const keyOf = (artist, title, list) => norm(artist) + '|' + norm(title) + '|' + (list || '');
 
-/* ---------- Last.fm ---------- */
+/* ---------- ListenBrainz (free, no key: playing-now and listens are public) ---------- */
+const LB = 'https://api.listenbrainz.org/1/user/';
+function fromLB(x, now) {
+  const m = x.track_metadata || {}, info = m.additional_info || {}, map = m.mbid_mapping || {};
+  const rel = map.release_mbid || info.release_mbid;
+  return { title: m.track_name || '', artist: m.artist_name || '', album: m.release_name || '',
+    img: rel ? 'https://coverartarchive.org/release/' + rel + '/front-250' : '',
+    now, at: x.listened_at ? x.listened_at * 1000 : Date.now() };
+}
 async function poll() {
-  if (!cfg.lfmUser || !cfg.lfmKey) return;
-  const u = 'https://ws.audioscrobbler.com/2.0/?method=user.getrecenttracks&format=json&limit=12'
-    + '&user=' + encodeURIComponent(cfg.lfmUser) + '&api_key=' + encodeURIComponent(cfg.lfmKey);
+  if (!cfg.lbUser) return;
+  const u = LB + encodeURIComponent(cfg.lbUser);
   try {
-    const r = await fetch(u); const j = await r.json();
-    if (j.error) throw new Error(j.message);
-    let items = j.recenttracks?.track || [];
-    if (!Array.isArray(items)) items = [items];
-    recent = items.map(x => ({
-      title: x.name, artist: x.artist?.['#text'] || x.artist?.name || '', album: x.album?.['#text'] || '',
-      img: (x.image || []).slice(-1)[0]?.['#text'] || '', now: x['@attr']?.nowplaying === 'true',
-      at: x.date ? Number(x.date.uts) * 1000 : Date.now()
-    }));
+    const [pn, ls] = await Promise.all([fetch(u + '/playing-now'), fetch(u + '/listens?count=12')]);
+    if (pn.status === 404 || ls.status === 404) throw new Error('no user called ' + cfg.lbUser);
+    if (!pn.ok || !ls.ok) throw new Error('error ' + (pn.ok ? ls.status : pn.status));
+    const now = ((await pn.json()).payload?.listens || []).map(x => fromLB(x, true));
+    const past = ((await ls.json()).payload?.listens || []).map(x => fromLB(x, false));
+    // the song playing now is often also the newest listen: show it once
+    recent = [...now, ...past.filter(p => !now.some(n => keyOf(n.artist, n.title) === keyOf(p.artist, p.title)))].slice(0, 12);
     const top = recent[0];
     if (top && (!cur || cur.auto) && (!cur || keyOf(cur.artist, cur.title) !== keyOf(top.artist, top.title))) pick(top, true);
     else if (cur && cur.auto && top) { cur.now = top.now; drawNow(); }
     drawRecent();
-  } catch (e) { $('np-state').textContent = 'Last.fm: ' + e.message; }
+  } catch (e) { $('np-state').textContent = 'ListenBrainz: ' + e.message; }
 }
 
 /* ---------- rating form ---------- */
@@ -149,7 +154,7 @@ function drawRecent() {
     return `<li><button type="button" data-i="${i}"><span><span class="t">${esc(t.title)}</span>
       <span class="a">${esc(t.artist)} · ${t.now ? 'now' : esc(ago(t.at))}</span></span>
       ${r ? `<span class="badge s${r.score}">${r.score}</span>` : ''}</button></li>`;
-  }).join('') || '<li class="hint">Nothing from Last.fm yet.</li>';
+  }).join('') || '<li class="hint">Nothing from ListenBrainz yet.</li>';
 }
 $('recent').addEventListener('click', e => {
   const b = e.target.closest('button[data-i]'); if (!b) return;
@@ -319,12 +324,12 @@ function drawYt() {
 $('yt-connect').addEventListener('click', () => { cfg.gClient = $('g-client').value.trim(); store.set('cfg', cfg); ytOk() ? loadLists(true) : ytConnect(); });
 
 /* ---------- setup ---------- */
-for (const [id, k] of [['lfm-user', 'lfmUser'], ['lfm-key', 'lfmKey'], ['gh-token', 'ghToken'], ['gist-id', 'gistId'], ['g-client', 'gClient']]) $(id).value = cfg[k] || '';
+for (const [id, k] of [['lb-user', 'lbUser'], ['gh-token', 'ghToken'], ['gist-id', 'gistId'], ['g-client', 'gClient']]) $(id).value = cfg[k] || '';
 $('setup').addEventListener('submit', async e => {
   e.preventDefault();
-  cfg = { gClient: $('g-client').value.trim(), lfmUser: $('lfm-user').value.trim(), lfmKey: $('lfm-key').value.trim(), ghToken: $('gh-token').value.trim(), gistId: $('gist-id').value.trim() };
+  cfg = { gClient: $('g-client').value.trim(), lbUser: $('lb-user').value.trim(), ghToken: $('gh-token').value.trim(), gistId: $('gist-id').value.trim() };
   const out = [];
-  try { await poll(); out.push(recent.length ? 'Last.fm OK' : 'Last.fm connected, no plays yet'); } catch { out.push('Last.fm failed'); }
+  try { await poll(); out.push(recent.length ? 'ListenBrainz OK' : 'ListenBrainz: no plays yet'); } catch { out.push('ListenBrainz failed'); }
   if (cfg.ghToken) {
     try {
       if (!cfg.gistId) {
@@ -349,7 +354,7 @@ document.querySelector('nav').addEventListener('click', e => { const v = e.targe
 
 /* ---------- start ---------- */
 drawForm(); drawRecent(); status(); drawYt(); loadLists();
-if (!cfg.lfmUser) show('setup');
+if (!cfg.lbUser) show('setup');
 pull().then(() => { drawForm(); status(); if (dirty) push(); }).catch(e => status('Not synced: ' + e.message));
 poll();
 setInterval(() => { if (!document.hidden) poll(); }, POLL_MS);

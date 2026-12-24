@@ -30,9 +30,9 @@
     <div id="np" class="np">
       <div class="art" id="np-art"></div>
       <div class="np-text">
-        <p class="np-state" id="np-state">Waiting for Last.fm…</p>
+        <p class="np-state" id="np-state">Waiting for ListenBrainz…</p>
         <h2 id="np-title">Nothing yet</h2>
-        <p class="np-artist" id="np-artist">Open Setup to connect Last.fm</p>
+        <p class="np-artist" id="np-artist">Open Setup to add your ListenBrainz name</p>
         <a id="np-link" class="ytm" href="#" target="_blank" rel="noopener" hidden>Open in YouTube Music</a>
       </div>
     </div>
@@ -98,12 +98,10 @@
   <!-- SETUP -->
   <section id="view-setup" class="view" hidden>
     <form id="setup" class="setup" autocomplete="off">
-      <h3>Last.fm</h3>
-      <label class="lbl" for="lfm-user">Username</label>
-      <input id="lfm-user" autocapitalize="off" spellcheck="false">
-      <label class="lbl" for="lfm-key">API key</label>
-      <input id="lfm-key" autocapitalize="off" spellcheck="false">
-      <p class="hint">Get one free at last.fm/api/account/create. Only the API key is needed.</p>
+      <h3>ListenBrainz</h3>
+      <label class="lbl" for="lb-user">Username</label>
+      <input id="lb-user" autocapitalize="off" spellcheck="false">
+      <p class="hint">Pano Scrobbler sends what YouTube Music is playing to ListenBrainz. No key needed.</p>
 
       <h3>YouTube playlists</h3>
       <label class="lbl" for="g-client">Google OAuth client ID</label>

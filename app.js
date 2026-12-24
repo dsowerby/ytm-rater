@@ -64,6 +64,7 @@ async function poll() {
     // the song playing now is often also the newest listen: show it once
     recent = [...now, ...past.filter(p => !now.some(n => keyOf(n.artist, n.title) === keyOf(p.artist, p.title)))].slice(0, 12);
     const top = recent[0];
+    if (!top && !cur) { $('np-state').textContent = 'Connected to ListenBrainz'; $('np-title').textContent = 'No plays yet'; $('np-artist').textContent = 'Play something in YouTube Music'; }
     if (top && (!cur || cur.auto) && (!cur || keyOf(cur.artist, cur.title) !== keyOf(top.artist, top.title))) pick(top, true);
     else if (cur && cur.auto && top) { cur.now = top.now; drawNow(); }
     drawRecent();

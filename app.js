@@ -276,14 +276,15 @@ let tokenClient = null;
 function ytConnect() { // must run from a tap: Google shows its sign-in popup
   if (!cfg.gClient) return ytMsg('Add your Google client ID first.');
   if (!window.google?.accounts?.oauth2) return ytMsg('Google sign-in is still loading, try again.');
-  tokenClient ||= google.accounts.oauth2.initTokenClient({
+  if (tokenClient?.cid !== cfg.gClient) tokenClient = null; // client ID changed: start again
+  tokenClient ||= Object.assign(google.accounts.oauth2.initTokenClient({
     client_id: cfg.gClient, scope: 'https://www.googleapis.com/auth/youtube.readonly',
     callback: r => {
       if (r.error) return ytMsg('Google: ' + r.error);
       ytToken = { t: r.access_token, exp: Date.now() + (r.expires_in || 3600) * 1000 }; store.set('ytToken', ytToken);
       loadLists(true);
     }
-  });
+  }), { cid: cfg.gClient });
   tokenClient.requestAccessToken({ prompt: ytToken ? '' : 'consent' });
 }
 async function yt(path, params) {
@@ -322,7 +323,7 @@ function drawYt() {
   $('yt-connect').textContent = ytOk() ? 'Refresh playlists' : ytToken ? 'Reconnect YouTube' : 'Connect YouTube';
   $('yt-age').textContent = listsAt ? 'Playlists read ' + ago(listsAt) + (ytOk() ? '' : '. Reconnect to refresh.') : '';
 }
-$('yt-connect').addEventListener('click', () => { cfg.gClient = $('g-client').value.trim(); store.set('cfg', cfg); ytOk() ? loadLists(true) : ytConnect(); });
+$('yt-connect').addEventListener('click', () => { cfg.gClient = $('g-client').value.replace(/\s+/g, ''); store.set('cfg', cfg); ytOk() ? loadLists(true) : ytConnect(); });
 
 /* ---------- setup ---------- */
 for (const [id, k] of [['lb-user', 'lbUser'], ['gh-token', 'ghToken'], ['gist-id', 'gistId'], ['g-client', 'gClient']]) $(id).value = cfg[k] || '';

@@ -14,7 +14,8 @@ const POLL_MS = 15000;
 
 let cfg = store.get('cfg', {});
 let data = store.get('data', { version: 1, ratings: [], playlists: [] }); // playlists = playlist-level ratings
-let lists = store.get('lists', []);     // generated playlists, from the gist's playlists.json
+let lists = store.get('lists', []);     // your YouTube playlists, read live (this is only a cache)
+let listsAt = store.get('listsAt', 0);
 let ctx = store.get('ctx', NONE);       // playlist you said you are listening to
 let recent = [];                        // from Last.fm
 let cur = null;                         // track being rated
@@ -29,9 +30,15 @@ const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u030
   .replace(/\b(feat|ft)\.?\s.*$/, '').replace(/&/g, 'and').replace(/[^a-z0-9]+/g, ' ').trim();
 const artistMatch = (a, b) => { a = norm(a); b = norm(b); return a && b && (a.includes(b) || b.includes(a)); };
 function findIn(track) {
-  const t = norm(track.title), hits = [];
-  for (const p of lists) for (const s of p.tracks)
-    if (norm(s.title) === t && artistMatch(s.artist, track.artist)) { hits.push({ list: p.name, id: s.id }); break; }
+  // YouTube gives the video title ("Song" for songs, "Artist - Song (Official Video)" for videos)
+  // and the channel ("Artist - Topic"), so match loosely but always check the artist.
+  const t = norm(track.title), a = norm(track.artist), hits = [];
+  if (!t) return hits;
+  for (const p of lists) for (const s of p.tracks) {
+    const st = norm(s.title);
+    if ((st === t || (' ' + st + ' ').includes(' ' + t + ' ')) && (artistMatch(s.artist, track.artist) || (a && st.includes(a))))
+      { hits.push({ list: p.name, id: s.id }); break; }
+  }
   return hits;
 }
 const keyOf = (artist, title, list) => norm(artist) + '|' + norm(title) + '|' + (list || '');
@@ -90,7 +97,7 @@ function drawForm() {
   if (!names.includes(ctx)) { ctx = NONE; $('ctx').value = ''; }
   $('ctx-hint').textContent = !cur ? '' : cur.hits?.length
     ? (cur.hits.length > 1 ? 'This song is in ' + cur.hits.length + ' of your playlists (✓).' : 'Found in ' + cur.hits[0].list + '.')
-    : lists.length ? 'Not in any of your generated playlists.' : 'No playlists loaded yet.';
+    : lists.length ? 'Not in any of your playlists.' : 'Connect YouTube in Setup to see your playlists.';
   $('better').innerHTML = `<option value="">Not sure</option>` +
     names.filter(n => n !== ctx).map(n => `<option value="${esc(n)}"${n === form.better ? ' selected' : ''}>${esc(n)}</option>`).join('');
   $('fit-wrap').hidden = !ctx;
@@ -199,7 +206,7 @@ function drawLists() {
       <div class="stars" aria-label="Rate the playlist as a whole">${[1, 2, 3, 4, 5].map(v =>
         `<button type="button" data-v="${v}" class="${v <= (pr.score || 0) ? 'on' : ''}" aria-label="Playlist ${v} out of 5">${v}</button>`).join('')}</div>
       <input id="pl-note-${i}" placeholder="Note on the mix as a whole" value="${esc(pr.note || '')}"></li>`;
-  }).join('') || '<li class="hint">No playlists loaded. They come from playlists.json in your gist.</li>';
+  }).join('') || '<li class="hint">No playlists yet. Connect YouTube in Setup.</li>';
 }
 function setList(name, patch) {
   const now = new Date().toISOString();
@@ -232,13 +239,12 @@ async function fileText(f) { return f.truncated ? (await fetch(f.raw_url)).text(
 async function pull() {
   if (!cfg.ghToken || !cfg.gistId) return;
   const g = await gh(GH + '/' + cfg.gistId);
-  const rf = g.files['ratings.json'], pf = g.files['playlists.json'];
+  const rf = g.files['ratings.json'];
   if (rf) {
     const remote = JSON.parse(await fileText(rf) || '{}');
     data.ratings = merge(remote.ratings || [], data.ratings, 'key');
     data.playlists = merge(remote.playlists || [], data.playlists, 'playlist');
   }
-  if (pf) { lists = JSON.parse(await fileText(pf)).playlists || []; store.set('lists', lists); }
   store.set('data', data);
 }
 let timer = 0;
@@ -256,11 +262,67 @@ function status(msg) {
     : dirty ? 'Waiting to sync…' : data.ratings.length + ' ratings, synced');
 }
 
+/* ---------- YouTube playlists, live ---------- */
+const YT = 'https://www.googleapis.com/youtube/v3/';
+let ytToken = store.get('ytToken', null); // {t, exp}
+const ytOk = () => ytToken && ytToken.exp > Date.now() + 60000;
+let tokenClient = null;
+function ytConnect() { // must run from a tap: Google shows its sign-in popup
+  if (!cfg.gClient) return ytMsg('Add your Google client ID first.');
+  if (!window.google?.accounts?.oauth2) return ytMsg('Google sign-in is still loading, try again.');
+  tokenClient ||= google.accounts.oauth2.initTokenClient({
+    client_id: cfg.gClient, scope: 'https://www.googleapis.com/auth/youtube.readonly',
+    callback: r => {
+      if (r.error) return ytMsg('Google: ' + r.error);
+      ytToken = { t: r.access_token, exp: Date.now() + (r.expires_in || 3600) * 1000 }; store.set('ytToken', ytToken);
+      loadLists(true);
+    }
+  });
+  tokenClient.requestAccessToken({ prompt: ytToken ? '' : 'consent' });
+}
+async function yt(path, params) {
+  const r = await fetch(YT + path + '?' + new URLSearchParams(params), { headers: { Authorization: 'Bearer ' + ytToken.t } });
+  const j = await r.json();
+  if (!r.ok) { if (r.status === 401) { ytToken = null; store.set('ytToken', null); } throw new Error(j.error?.message || 'YouTube ' + r.status); }
+  return j;
+}
+async function all(path, params) {
+  let out = [], pageToken = '';
+  do { const j = await yt(path, { ...params, maxResults: 50, ...(pageToken && { pageToken }) }); out = out.concat(j.items || []); pageToken = j.nextPageToken; } while (pageToken);
+  return out;
+}
+async function loadLists(force) {
+  if (!ytOk()) return drawYt();
+  if (!force && Date.now() - listsAt < 3600000) return drawYt();
+  ytMsg('Reading your playlists…');
+  try {
+    const pls = await all('playlists', { part: 'snippet', mine: 'true' });
+    const next = [];
+    for (const p of pls) {
+      const items = await all('playlistItems', { part: 'snippet', playlistId: p.id });
+      next.push({ name: p.snippet.title, id: p.id, tracks: items.map(i => ({
+        id: i.snippet.resourceId?.videoId, title: i.snippet.title,
+        artist: (i.snippet.videoOwnerChannelTitle || '').replace(/ - Topic$/, '') })) });
+    }
+    lists = next.sort((a, b) => a.name.localeCompare(b.name)); listsAt = Date.now();
+    store.set('lists', lists); store.set('listsAt', listsAt);
+    ytMsg(lists.length + ' playlists, ' + lists.reduce((n, p) => n + p.tracks.length, 0) + ' songs');
+    if (cur) pick(cur, cur.auto, true); drawForm(); drawLists();
+  } catch (e) { ytMsg(e.message); }
+  drawYt();
+}
+function ytMsg(m) { $('yt-status').textContent = m; }
+function drawYt() {
+  $('yt-connect').textContent = ytOk() ? 'Refresh playlists' : ytToken ? 'Reconnect YouTube' : 'Connect YouTube';
+  $('yt-age').textContent = listsAt ? 'Playlists read ' + ago(listsAt) + (ytOk() ? '' : '. Reconnect to refresh.') : '';
+}
+$('yt-connect').addEventListener('click', () => { cfg.gClient = $('g-client').value.trim(); store.set('cfg', cfg); ytOk() ? loadLists(true) : ytConnect(); });
+
 /* ---------- setup ---------- */
-for (const [id, k] of [['lfm-user', 'lfmUser'], ['lfm-key', 'lfmKey'], ['gh-token', 'ghToken'], ['gist-id', 'gistId']]) $(id).value = cfg[k] || '';
+for (const [id, k] of [['lfm-user', 'lfmUser'], ['lfm-key', 'lfmKey'], ['gh-token', 'ghToken'], ['gist-id', 'gistId'], ['g-client', 'gClient']]) $(id).value = cfg[k] || '';
 $('setup').addEventListener('submit', async e => {
   e.preventDefault();
-  cfg = { lfmUser: $('lfm-user').value.trim(), lfmKey: $('lfm-key').value.trim(), ghToken: $('gh-token').value.trim(), gistId: $('gist-id').value.trim() };
+  cfg = { gClient: $('g-client').value.trim(), lfmUser: $('lfm-user').value.trim(), lfmKey: $('lfm-key').value.trim(), ghToken: $('gh-token').value.trim(), gistId: $('gist-id').value.trim() };
   const out = [];
   try { await poll(); out.push(recent.length ? 'Last.fm OK' : 'Last.fm connected, no plays yet'); } catch { out.push('Last.fm failed'); }
   if (cfg.ghToken) {
@@ -270,7 +332,7 @@ $('setup').addEventListener('submit', async e => {
           files: { 'ratings.json': { content: JSON.stringify(data, null, 1) } } }) });
         cfg.gistId = g.id; $('gist-id').value = g.id; out.push('Created private gist');
       }
-      await pull(); out.push('Gist OK, ' + lists.length + ' playlists'); dirty = true; push();
+      await pull(); out.push('Gist OK'); dirty = true; push();
     } catch (err) { out.push(err.message); }
   }
   store.set('cfg', cfg); $('setup-status').textContent = out.join(' · ');
@@ -286,7 +348,7 @@ function show(v) {
 document.querySelector('nav').addEventListener('click', e => { const v = e.target.dataset?.view; if (v) show(v); });
 
 /* ---------- start ---------- */
-drawForm(); drawRecent(); status();
+drawForm(); drawRecent(); status(); drawYt(); loadLists();
 if (!cfg.lfmUser) show('setup');
 pull().then(() => { drawForm(); status(); if (dirty) push(); }).catch(e => status('Not synced: ' + e.message));
 poll();

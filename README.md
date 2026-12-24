@@ -11,16 +11,19 @@ A phone page for rating the song playing in YouTube Music.
 ## Files
 
 - `index.html`, `style.css`, `app.js`: the page. Static, no build step.
-- `tools/build_playlists.py`: makes `data/playlists.json` from the playlist session's drafts.
-  `data/` is git-ignored: the playlist list goes into the gist, not the public site.
+- Playlists are read live from the YouTube Data API (read-only Google sign-in) and cached on the phone
+  for an hour. No playlist data is kept in this repo or the gist.
 
 ## Setup on the phone
 
 1. Last.fm account, plus an API key from last.fm/api/account/create.
 2. Pano Scrobbler: sign in to Last.fm, limit it to YouTube Music, exclude it from battery saving.
 3. GitHub fine-grained token with only "Gists: read and write".
-4. Open the page, then Setup: enter the Last.fm username and key and the token. Leave Gist ID blank to create one.
-5. On the Mac: `gh gist edit <id> -a data/playlists.json` to add the playlists.
+4. Google Cloud (one-off): new project, enable "YouTube Data API v3", OAuth consent screen
+   (External, Testing, add yourself as a test user), then an OAuth client ID of type Web application
+   with the site's address (e.g. `https://<you>.github.io`) as an authorised JavaScript origin.
+5. Open the page, then Setup: enter the Last.fm username and key, the Google client ID and the token.
+   Leave Gist ID blank to create one. Tap Connect YouTube.
 
 ## Rating record
 

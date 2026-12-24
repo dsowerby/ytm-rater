@@ -1,0 +1,29 @@
+# Track rater
+
+A phone page for rating the song playing in YouTube Music.
+
+- You play music in YouTube Music as normal.
+- Pano Scrobbler (Android) sends what's playing to Last.fm.
+- This page asks Last.fm what's playing every 15 seconds.
+- You score the song 1–5, say if it fits the playlist, and add reasons or a note.
+- Ratings save to a private GitHub gist (`ratings.json`) and a copy stays on the phone.
+
+## Files
+
+- `index.html`, `style.css`, `app.js`: the page. Static, no build step.
+- `tools/build_playlists.py`: makes `data/playlists.json` from the playlist session's drafts.
+  `data/` is git-ignored: the playlist list goes into the gist, not the public site.
+
+## Setup on the phone
+
+1. Last.fm account, plus an API key from last.fm/api/account/create.
+2. Pano Scrobbler: sign in to Last.fm, limit it to YouTube Music, exclude it from battery saving.
+3. GitHub fine-grained token with only "Gists: read and write".
+4. Open the page, then Setup: enter the Last.fm username and key and the token. Leave Gist ID blank to create one.
+5. On the Mac: `gh gist edit <id> -a data/playlists.json` to add the playlists.
+
+## Rating record
+
+`{key, artist, title, album, videoId, playlist, score 1-5, fit: fits|wrong|null, better, reasons[], note, playedAt, ratedAt, updatedAt}`
+
+Playlist-level ratings: `{playlist, score, note, updatedAt}`.

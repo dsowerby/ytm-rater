@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Track rater</title>
+<meta name="description" content="Rate the song playing right now, out of 5, with whether it fits the playlist and a note.">
+<meta name="theme-color" content="#14110f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Track rater</h1>
+  <nav>
+    <button class="tab on" data-view="now" id="tab-now">Now</button>
+    <button class="tab" data-view="log" id="tab-log">Ratings</button>
+    <button class="tab" data-view="lists" id="tab-lists">Playlists</button>
+    <button class="tab" data-view="setup" id="tab-setup" aria-label="Setup">Setup</button>
+  </nav>
+</header>
+
+<main>
+  <!-- NOW -->
+  <section id="view-now" class="view">
+    <div id="np" class="np">
+      <div class="art" id="np-art"></div>
+      <div class="np-text">
+        <p class="np-state" id="np-state">Waiting for Last.fm…</p>
+        <h2 id="np-title">Nothing yet</h2>
+        <p class="np-artist" id="np-artist">Open Setup to connect Last.fm</p>
+        <a id="np-link" class="ytm" href="#" target="_blank" rel="noopener" hidden>Open in YouTube Music</a>
+      </div>
+    </div>
+
+    <form id="rate" class="rate" autocomplete="off">
+      <label class="lbl" for="ctx">Listening to</label>
+      <select id="ctx"></select>
+      <p class="hint" id="ctx-hint"></p>
+
+      <p class="lbl">The song, out of 5</p>
+      <div class="stars" id="score" role="radiogroup" aria-label="Song score">
+        <button type="button" data-v="1" aria-label="1 out of 5">1</button>
+        <button type="button" data-v="2" aria-label="2 out of 5">2</button>
+        <button type="button" data-v="3" aria-label="3 out of 5">3</button>
+        <button type="button" data-v="4" aria-label="4 out of 5">4</button>
+        <button type="button" data-v="5" aria-label="5 out of 5">5</button>
+      </div>
+      <div class="scale"><span>Not for me</span><span>Love it</span></div>
+
+      <div id="fit-wrap">
+        <p class="lbl">In this playlist?</p>
+        <div class="seg" id="fit">
+          <button type="button" data-v="fits">Fits</button>
+          <button type="button" data-v="wrong">Wrong mix</button>
+        </div>
+        <div id="better-wrap" hidden>
+          <label class="lbl" for="better">Better in</label>
+          <select id="better"></select>
+        </div>
+      </div>
+
+      <p class="lbl">Why</p>
+      <div class="chips" id="reasons"></div>
+
+      <label class="lbl" for="note">Note</label>
+      <textarea id="note" rows="2" placeholder="Optional, e.g. love the build-up"></textarea>
+
+      <div class="actions">
+        <button type="submit" class="primary" id="save">Save rating</button>
+        <span class="saved" id="saved" aria-live="polite"></span>
+      </div>
+    </form>
+
+    <h3 class="sub">Recently played</h3>
+    <ul class="recent" id="recent"></ul>
+  </section>
+
+  <!-- LOG -->
+  <section id="view-log" class="view" hidden>
+    <div class="row">
+      <select id="log-filter" aria-label="Filter by playlist"></select>
+      <button type="button" id="copy" class="ghost">Copy all</button>
+    </div>
+    <ul class="log" id="log"></ul>
+  </section>
+
+  <!-- PLAYLISTS -->
+  <section id="view-lists" class="view" hidden>
+    <p class="hint">How each playlist is doing, from your song ratings. Rate the mix as a whole too.</p>
+    <ul class="lists" id="lists"></ul>
+  </section>
+
+  <!-- SETUP -->
+  <section id="view-setup" class="view" hidden>
+    <form id="setup" class="setup" autocomplete="off">
+      <h3>Last.fm</h3>
+      <label class="lbl" for="lfm-user">Username</label>
+      <input id="lfm-user" autocapitalize="off" spellcheck="false">
+      <label class="lbl" for="lfm-key">API key</label>
+      <input id="lfm-key" autocapitalize="off" spellcheck="false">
+      <p class="hint">Get one free at last.fm/api/account/create. Only the API key is needed.</p>
+
+      <h3>Saving ratings (GitHub gist)</h3>
+      <label class="lbl" for="gh-token">GitHub token</label>
+      <input id="gh-token" type="password" autocapitalize="off" spellcheck="false">
+      <p class="hint">A fine-grained token with only “Gists: read and write”. Stored on this device only.</p>
+      <label class="lbl" for="gist-id">Gist ID</label>
+      <input id="gist-id" autocapitalize="off" spellcheck="false" placeholder="Leave blank to create one">
+
+      <div class="actions">
+        <button type="submit" class="primary">Save and connect</button>
+      </div>
+      <p class="status" id="setup-status" aria-live="polite"></p>
+    </form>
+  </section>
+</main>
+
+<p class="sync" id="sync" aria-live="polite"></p>
+<script src="app.js"></script>
+</body>
+</html>
